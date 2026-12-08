@@ -10,6 +10,9 @@ function decorateMarketo(area = document) {
 }
 
 export function register({ getConfig }) {
+  if (branch === 'off') {
+    return;
+  }
   decorateMarketo(document);
   const config = getConfig();
   const previousDecorateArea = config.decorateArea;

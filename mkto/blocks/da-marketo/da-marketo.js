@@ -479,6 +479,12 @@ function decorateForm(el, formData) {
 }
 
 export default async function init(el) {
+  const searchParams = new URLSearchParams(window.location.search);
+  const branch = searchParams.get('marketolibs');
+  if (branch === 'off') {
+    throw new Error('da-marketo disabled for this branch');
+  }
+
   el.classList.add('marketo');
 
   setDataLayer(FORM_STATUS, 'init');
@@ -506,7 +512,6 @@ export default async function init(el) {
   });
 
   const isProd = getConfig().env?.name === 'prod';
-  const searchParams = new URLSearchParams(window.location.search);
   const formIdParam = searchParams.get(FORM_ID_PARAM);
   const setFormId = formIdParam in NAMED_FORM_IDS ? NAMED_FORM_IDS[formIdParam] : formIdParam;
 
