@@ -3,6 +3,25 @@ import { register } from '../../mkto/libs.js';
 
 describe('libs.js', () => {
   describe('register', () => {
+    it('preserves blocks and configuration when marketo-libs metadata is off', () => {
+      const meta = document.createElement('meta');
+      meta.name = 'marketo-libs';
+      meta.content = 'off';
+      document.head.append(meta);
+      const area = document.createElement('div');
+      area.innerHTML = '<div class="marketo"></div><div class="marketo-config"></div>';
+      document.body.append(area);
+      const originalHTML = area.innerHTML;
+
+      try {
+        register({ getConfig: () => { throw new Error('Configuration must not be accessed'); } });
+        expect(area.innerHTML).to.equal(originalHTML);
+      } finally {
+        meta.remove();
+        area.remove();
+      }
+    });
+
     it('preserves initialized Milo configuration without reinitializing it', () => {
       const config = {
         codeRoot: 'https://business.stage.adobe.com',

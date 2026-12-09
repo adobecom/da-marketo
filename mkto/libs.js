@@ -10,7 +10,8 @@ function decorateMarketo(area = document) {
 }
 
 export function register({ getConfig }) {
-  if (branch === 'off') {
+  const marketoLibs = branch ?? document.querySelector('meta[name="marketo-libs"]')?.content;
+  if (marketoLibs === 'off') {
     return;
   }
   decorateMarketo(document);

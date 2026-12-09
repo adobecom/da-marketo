@@ -54,29 +54,62 @@ describe('da-marketo', () => {
     await clock.nextAsync();
   };
 
-  it('leaves the block and preferences untouched when marketolibs is off', async () => {
+  [
+    { source: 'query parameter', query: 'off' },
+    { source: 'metadata', meta: 'off' },
+    { source: 'query parameter overriding metadata', query: 'off', meta: 'main' },
+  ].forEach(({ source, query, meta: metadata }) => {
+    it(`leaves the block and preferences untouched when marketolibs is off via ${source}`, async () => {
+      const originalUrl = window.location.href;
+      const url = new URL(originalUrl);
+      url.searchParams.delete('marketolibs');
+      if (query !== undefined) url.searchParams.set('marketolibs', query);
+      window.history.replaceState({}, '', url);
+      const meta = document.createElement('meta');
+      meta.name = 'marketo-libs';
+      meta.content = metadata ?? '';
+      document.head.append(meta);
+      const el = document.querySelector('.marketo');
+      el.className = 'da-marketo';
+      const originalHTML = el.outerHTML;
+      const preferences = { form: { status: 'existing' } };
+      window.mcz_marketoForm_pref = preferences;
+
+      try {
+        const error = await init(el).then(
+          () => null,
+          (reason) => reason,
+        );
+        expect(error).to.be.instanceOf(Error);
+        expect(error.message).to.equal('da-marketo disabled for this branch');
+        expect(el.outerHTML).to.equal(originalHTML);
+        expect(window.mcz_marketoForm_pref).to.equal(preferences);
+        expect(preferences.form.status).to.equal('existing');
+      } finally {
+        window.history.replaceState({}, '', originalUrl);
+        meta.remove();
+      }
+    });
+  });
+
+  it('lets an explicit branch override disabled metadata', async () => {
     const originalUrl = window.location.href;
     const url = new URL(originalUrl);
-    url.searchParams.set('marketolibs', 'off');
+    url.searchParams.set('marketolibs', 'main');
     window.history.replaceState({}, '', url);
+    const meta = document.createElement('meta');
+    meta.name = 'marketo-libs';
+    meta.content = 'off';
+    document.head.append(meta);
     const el = document.querySelector('.marketo');
-    el.className = 'da-marketo';
-    const originalHTML = el.outerHTML;
-    const preferences = { form: { status: 'existing' } };
-    window.mcz_marketoForm_pref = preferences;
+    el.querySelector('a').remove();
 
     try {
-      const error = await init(el).then(
-        () => null,
-        (reason) => reason,
-      );
-      expect(error).to.be.instanceOf(Error);
-      expect(error.message).to.equal('da-marketo disabled for this branch');
-      expect(el.outerHTML).to.equal(originalHTML);
-      expect(window.mcz_marketoForm_pref).to.equal(preferences);
-      expect(preferences.form.status).to.equal('existing');
+      await init(el);
+      expect(el.style.display).to.equal('none');
     } finally {
       window.history.replaceState({}, '', originalUrl);
+      meta.remove();
     }
   });
 

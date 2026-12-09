@@ -480,7 +480,7 @@ function decorateForm(el, formData) {
 
 export default async function init(el) {
   const searchParams = new URLSearchParams(window.location.search);
-  const branch = searchParams.get('marketolibs');
+  const branch = searchParams.get('marketolibs') ?? getMetadata('marketo-libs');
   if (branch === 'off') {
     throw new Error('da-marketo disabled for this branch');
   }
