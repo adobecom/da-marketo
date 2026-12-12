@@ -2,11 +2,10 @@
 
 const branch = new URLSearchParams(window.location.search).get('marketolibs');
 const BASE = branch === 'local' ? 'http://localhost:6586/mkto' : new URL('./', import.meta.url).href.replace(/\/$/, '');
-const MARKETO_BLOCKS = ['da-marketo', 'da-marketo-config'];
+const MARKETO_BLOCKS = ['da-marketo'];
 
 function decorateMarketo(area = document) {
   area.querySelectorAll('.marketo').forEach((el) => el.classList.replace('marketo', 'da-marketo'));
-  area.querySelectorAll('.marketo-config').forEach((el) => el.classList.replace('marketo-config', 'da-marketo-config'));
 }
 
 export function register({ getConfig }) {

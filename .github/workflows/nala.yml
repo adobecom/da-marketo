@@ -31,7 +31,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -44,13 +44,34 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('**/package-lock.json') }}
 
-      - name: Install Playwright browsers + OS deps
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps
+      - name: Install Playwright OS deps
+        id: playwright-deps
+        timeout-minutes: 5
+        run: npx --no-install playwright install-deps chromium firefox webkit
 
-      - name: Install Playwright OS deps only (cache hit)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps
+      - name: Install Playwright browsers
+        id: playwright-install
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        env:
+          DEBUG: pw:install
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '60000'
+        run: npx --no-install playwright install chromium firefox webkit
+
+      - name: Diagnose Playwright setup failure
+        if: failure() && (steps.playwright-deps.outcome == 'failure' || steps.playwright-install.outcome == 'failure')
+        timeout-minutes: 1
+        run: |
+          node --version
+          npm --version
+          npx --no-install playwright --version
+          df -h
+          free -h
+          ps -eo pid,ppid,stat,etime,comm --forest
+          if [ -d "$HOME/.cache/ms-playwright" ]; then
+            du -sh "$HOME/.cache/ms-playwright"
+            ls -lah "$HOME/.cache/ms-playwright"
+          fi
 
       - name: Set MARKETO_LIBS
         run: |

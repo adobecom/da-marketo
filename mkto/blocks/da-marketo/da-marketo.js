@@ -27,7 +27,7 @@ const {
   MILO_EVENTS,
 } = await import(`${LIBS}/utils/utils.js`);
 
-const { replaceKeyArray } = await import(`${LIBS}/features/placeholders.js`);
+const { replaceKey, replaceKeyArray } = await import(`${LIBS}/features/placeholders.js`);
 const { sanitizeHtmlBody } = await import(`${LIBS}/utils/sanitizeHtml.js`);
 
 const BLOCK_BASE = new URL('../../', import.meta.url).href;
@@ -50,13 +50,16 @@ const FORM_STATUS = 'form.status';
 const FORM_XDFRAME = 'form.xdframe';
 const SUCCESS_TYPE = 'form.success.type';
 const SUCCESS_CONTENT = 'form.success.content';
+const SUCCESS_URL = 'form.success.url';
+const SUCCESS_URL_TEXT = 'form.success.url-text';
 const SUCCESS_SECTION = 'form.success.section';
 const SUCCESS_HIDE_SECTION = 'form.success.hide.section';
 const FORM_MAP = {
   'success-type': SUCCESS_TYPE,
   'destination-type': SUCCESS_TYPE,
   'success-content': SUCCESS_CONTENT,
-  'destination-url': SUCCESS_CONTENT,
+  'destination-url': SUCCESS_URL,
+  'destination-text': SUCCESS_URL_TEXT,
   'success-section': SUCCESS_SECTION,
   'success-hide-section': SUCCESS_HIDE_SECTION,
   'co-partner-names': 'program.copartnernames',
@@ -68,6 +71,8 @@ const FORM_MAP = {
 export const UNGATED_PARAM = 'form';
 export const FORM_ID_PARAM = 'marketoform';
 export const NAMED_FORM_IDS = { stage: '1723', prod: '2277' };
+
+const isHttpUrl = (value = '') => /^https?:\/\//i.test(value.trim()) && URL.canParse(value.trim());
 
 const isVisible = (el) => !!el && (typeof el.checkVisibility === 'function'
   ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
@@ -99,6 +104,16 @@ export const formValidate = (formEl) => {
   if (formEl.querySelectorAll('.mktoHidden:has(.mktoRequired)').length) {
     window.lana?.log(LANA_MESSAGE.HIDDEN_REQUIRED_FIELD, { tags: 'marketo', severity: 'w', sampleRate: 100 });
   }
+};
+
+const isInternalHost = (url) => {
+  if (!isHttpUrl(url)) return false;
+  const { hostname } = new URL(url.trim());
+  const { prodDomains = [], stageDomainsMap = {} } = getConfig();
+  return [window.location.hostname, 'localhost'].includes(hostname)
+    || /\.aem\.(page|live)$/.test(hostname)
+    || prodDomains.includes(hostname)
+    || Object.keys(stageDomainsMap).some((domain) => new RegExp(domain).test(hostname));
 };
 
 export const decorateURL = async (destination, baseURL = window.location) => {
@@ -271,11 +286,39 @@ const toggleSuccessSection = (formData) => {
   hideSuccessSection(formData);
 };
 
-export const formSubmit = (formEl) => {
+const openPendingTab = (el, formData) => {
+  if (formData?.[SUCCESS_TYPE] !== 'new-tab' || !isHttpUrl(formData[SUCCESS_URL])) return;
+  const tab = window.open('', '_blank');
+  if (!tab) return;
+  tab.opener = null;
+  tab.document.title = '...';
+  el.pendingTab = tab;
+};
+
+export const formSubmit = (formEl, formData) => {
   const el = formEl.closest('.marketo');
+  openPendingTab(el, formData);
   const testRecord = window.mkto_isTestRecord?.();
   if (testRecord && testRecord !== 'not_test') return;
-  el.dataset.submitTimeoutId = formTimeout(el, () => !el.classList.contains('success'), LANA_MESSAGE.SUBMIT_FAILED);
+  el.dataset.submitTimeoutId = formTimeout(el, () => {
+    const failed = !el.classList.contains('success');
+    if (failed) el.pendingTab?.close();
+    return failed;
+  }, LANA_MESSAGE.SUBMIT_FAILED);
+};
+
+const OPEN_LINK_KEY = 'marketo-open-link';
+const OPEN_LINK_FALLBACK = 'Open link';
+
+const renderSuccessLink = (formEl, formData) => {
+  const customText = formData[SUCCESS_URL_TEXT]?.trim();
+  const link = createTag('a', { class: 'con-button blue', href: formData[SUCCESS_URL], target: '_blank', rel: 'noopener noreferrer' });
+  link.textContent = customText || OPEN_LINK_FALLBACK;
+  formEl.after(createTag('div', { class: 'marketo-success-link' }, link));
+  if (customText) return;
+  replaceKey(OPEN_LINK_KEY, getConfig()).then((label) => {
+    if (label && label !== OPEN_LINK_KEY.replaceAll('-', ' ')) link.textContent = label;
+  });
 };
 
 export const formSuccess = (formEl, formData) => {
@@ -307,6 +350,17 @@ export const formSuccess = (formEl, formData) => {
       window.lana?.log('Marketo IMS failure, missing data', { tags: 'marketo', severity: 'e' });
     }
     return false;
+  }
+
+  if (formData?.[SUCCESS_TYPE] === 'new-tab' && isHttpUrl(formData[SUCCESS_URL])) {
+    const url = formData[SUCCESS_URL];
+    renderSuccessLink(formEl, formData);
+    if (el.pendingTab && !el.pendingTab.closed) {
+      el.pendingTab.location.href = url;
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+    el.pendingTab = null;
   }
 
   /* c8 ignore next 5 */
@@ -353,12 +407,33 @@ export const addDatePlaceholders = (formEl) => {
   });
 };
 
+const THANK_YOU_TYPES = ['new-tab', 'msg', 'message'];
+
+const previewThankYou = (el, formEl, formData, attempts = 50) => {
+  if (typeof window.MktoForms_tyMsg !== 'function') {
+    if (attempts) setTimeout(() => previewThankYou(el, formEl, formData, attempts - 1), 100);
+    return;
+  }
+  clearTimeout(el.dataset.renderTimeoutId);
+  el.classList.add('success');
+  window.MktoForms_tyMsg(formData[SUCCESS_CONTENT]);
+  if (formData[SUCCESS_TYPE] === 'new-tab' && isHttpUrl(formData[SUCCESS_URL])) {
+    renderSuccessLink(formEl, formData);
+  }
+};
+
 const readyForm = (form, formData) => {
   const formEl = form.getFormElem().get(0);
   const el = formEl.closest('.marketo');
   const isDesktop = matchMedia('(min-width: 900px)');
   el.classList.remove('loading');
   addDatePlaceholders(formEl);
+
+  const thankYou = new URLSearchParams(window.location.search).get(UNGATED_PARAM) === 'thank-you';
+  if (thankYou && THANK_YOU_TYPES.includes(formData[SUCCESS_TYPE])) {
+    previewThankYou(el, formEl, formData);
+    return;
+  }
 
   if (!formEl.querySelector('input[type="date"]')) {
     const observer = new MutationObserver(() => {
@@ -413,7 +488,7 @@ const readyForm = (form, formData) => {
     window.scrollTo(0, offsetPosition);
   }, true);
   form.onValidate(() => formValidate(formEl));
-  form.onSubmit(() => formSubmit(formEl));
+  form.onSubmit(() => formSubmit(formEl, formData));
   form.onSuccess(() => formSuccess(formEl, formData));
 };
 
@@ -494,16 +569,26 @@ export default async function init(el) {
   const encodedConfig = link.href.split('#')[1];
   const formData = parseEncodedConfig(encodedConfig);
 
+  let linkText;
+  let explicitText = false;
   children.forEach((element) => {
     const key = element.children[0]?.textContent.trim().toLowerCase().replaceAll(' ', '-');
-    const value = element.children[1]?.href ?? element.children[1]?.textContent;
+    const anchor = element.children[1]?.querySelector('a');
+    const value = (key === 'destination-url' && anchor?.href)
+      || (element.children[1]?.href ?? element.children[1]?.textContent);
     if (!key || !value) return;
     if (key in FORM_MAP) {
       formData[FORM_MAP[key]] = value;
     } else {
       formData[key] = value;
     }
+    if (key === 'destination-text') explicitText = true;
+    if (key === 'destination-url') {
+      const anchorText = anchor?.textContent.trim();
+      if (anchorText && !isHttpUrl(anchorText)) linkText = anchorText;
+    }
   });
+  if (linkText && !explicitText) formData[SUCCESS_URL_TEXT] = linkText;
 
   const isProd = getConfig().env?.name === 'prod';
   const searchParams = new URLSearchParams(window.location.search);
@@ -540,12 +625,38 @@ export default async function init(el) {
     formData[SUCCESS_TYPE] = 'ims';
   }
 
+  const authoredType = formData[SUCCESS_TYPE];
+  const authoredContent = formData[SUCCESS_CONTENT];
+
+  if (isHttpUrl(authoredContent) && !['ims', 'section', 'adobe_connect'].includes(authoredType)) {
+    const legacy = !formData[SUCCESS_URL];
+    if (legacy) formData[SUCCESS_URL] = authoredContent.trim();
+    if (authoredType !== 'redirect') delete formData[SUCCESS_CONTENT];
+
+    if (legacy && authoredType && !['redirect', 'new-tab'].includes(authoredType)) {
+      formData[SUCCESS_TYPE] = isInternalHost(formData[SUCCESS_URL]) ? 'redirect' : 'new-tab';
+    }
+  }
+
   formData[SUCCESS_TYPE] = formData[SUCCESS_TYPE] || 'redirect';
 
   if (formData[SUCCESS_TYPE] === 'redirect') {
-    const destinationUrl = await decorateURL(formData[SUCCESS_CONTENT]);
+    const target = (formData[SUCCESS_URL] || formData[SUCCESS_CONTENT] || '').trim();
+    if (isHttpUrl(target) && !isInternalHost(target)) {
+      formData[SUCCESS_TYPE] = 'new-tab';
+      formData[SUCCESS_URL] = target;
+      if (formData[SUCCESS_CONTENT]?.trim() === target) delete formData[SUCCESS_CONTENT];
+    }
+  }
 
-    if (destinationUrl) formData[SUCCESS_CONTENT] = destinationUrl;
+  const externalTab = formData[SUCCESS_TYPE] === 'new-tab' && !isInternalHost(formData[SUCCESS_URL]);
+  if (['redirect', 'new-tab'].includes(formData[SUCCESS_TYPE]) && !externalTab) {
+    const destinationUrl = await decorateURL(formData[SUCCESS_URL] || (formData[SUCCESS_TYPE] === 'redirect' && formData[SUCCESS_CONTENT]) || '');
+
+    if (destinationUrl) {
+      formData[SUCCESS_URL] = destinationUrl;
+      if (formData[SUCCESS_TYPE] === 'redirect') formData[SUCCESS_CONTENT] = destinationUrl;
+    }
   }
 
   formData[FORM_STATUS] = 'decorated';
