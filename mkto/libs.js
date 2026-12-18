@@ -10,6 +10,7 @@ function decorateMarketo(area = document) {
 }
 
 export function register({ getConfig }) {
+  if (document.querySelector('meta[name="foundation"]')?.content === 'c2') return;
   decorateMarketo(document);
   const config = getConfig();
   const previousDecorateArea = config.decorateArea;
