@@ -1,4 +1,5 @@
 import { LIBS } from '../../constants.js';
+import { saveConsentReminder } from '../../features/marketo-consent-banner/consent-reminder.js';
 
 /*
  * Copyright 2022 Adobe. All rights reserved.
@@ -278,7 +279,16 @@ export const formSubmit = (formEl) => {
   el.dataset.submitTimeoutId = formTimeout(el, () => !el.classList.contains('success'), LANA_MESSAGE.SUBMIT_FAILED);
 };
 
-export const formSuccess = (formEl, formData) => {
+// The mkto pipeline performs the redirect, so its success state holds the real destination.
+const getRedirectDestination = (formData) => {
+  if (formData?.[SUCCESS_TYPE] !== 'redirect') return null;
+  const success = getDataLayer('form.success');
+  if (typeof success?.type === 'string' && success.type.trim().toLowerCase() === 'adobe_connect') return null;
+  const content = typeof success?.content === 'string' ? success.content.trim() : '';
+  return content && window.MktoFormsValidUrl?.(content) ? content : null;
+};
+
+export const formSuccess = (formEl, formData, values) => {
   const el = formEl.closest('.marketo');
   const parentModal = formEl?.closest('.dialog-modal');
   const mktoSubmit = new Event('mktoSubmit');
@@ -315,6 +325,8 @@ export const formSuccess = (formEl, formData) => {
     closeButton.click();
     return false;
   }
+
+  saveConsentReminder(values, getRedirectDestination(formData));
 
   if (formData?.[SUCCESS_TYPE] !== 'section') return true;
   toggleSuccessSection(formData);
@@ -414,7 +426,7 @@ const readyForm = (form, formData) => {
   }, true);
   form.onValidate(() => formValidate(formEl));
   form.onSubmit(() => formSubmit(formEl));
-  form.onSuccess(() => formSuccess(formEl, formData));
+  form.onSuccess((values) => formSuccess(formEl, formData, values));
 };
 
 export const loadMarketo = async (el, formData) => {

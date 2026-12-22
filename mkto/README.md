@@ -80,3 +80,13 @@ Use LANA — no `console` calls.
 ```js
 window.lana.log('message', { sampleRate: 100, tags: 'mkto-frms', severity: 'error' });
 ```
+
+## Germany consent reminder
+
+`features/marketo-consent-banner/` shows a German "check your email" banner after a genuine form success when `Country=DE` and the marketing-consent checkbox is `yes`.
+
+- `formSuccess` in `blocks/da-marketo/da-marketo.js` stores a 10-minute, destination-bound, one-time record in `sessionStorage` (`milo:marketo-consent-reminder`). No form data is stored.
+- Only `redirect` success to a same-origin page with a different path is supported. Inline/section, modal, IMS, Adobe Connect, cross-origin and new-tab journeys are not.
+- Milo's `loadDeferred` loads the banner module from the stored (allowlisted) da-marketo base; the module consumes the record on the destination page.
+- Copy comes from the `/de` placeholder key `marketo-germany-consent-reminder` (optional `marketo-germany-consent-reminder-close`). If the sheet can't be fetched or lacks the key, the approved German copy built into the module is used and a diagnostic is logged.
+- No analytics event is wired yet (contract pending).

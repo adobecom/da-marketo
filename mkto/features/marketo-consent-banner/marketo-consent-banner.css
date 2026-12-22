@@ -1,0 +1,66 @@
+.marketo-consent-banner {
+  display: flex;
+  padding: 12px 20px;
+  justify-content: center;
+  align-items: center;
+  min-height: var(--feds-language-banner-height);
+  gap: 8px;
+  align-self: stretch;
+  width: 100%;
+  background-color: #3b63fb;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 11;
+  overflow: hidden;
+}
+
+.marketo-consent-banner .marketo-consent-banner-content {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  flex: 1 0 0;
+}
+
+.marketo-consent-banner .marketo-consent-banner-text {
+  color: #fff;
+  font-family: var(--body-font-family);
+  font-size: var(--type-body-xs-size);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.marketo-consent-banner .marketo-consent-banner-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  background-color: transparent;
+}
+
+.marketo-consent-banner .marketo-consent-banner-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (min-width: 600px) {
+  .marketo-consent-banner {
+    gap: 6px;
+  }
+
+  .marketo-consent-banner .marketo-consent-banner-content {
+    justify-content: center;
+  }
+
+  .marketo-consent-banner .marketo-consent-banner-close {
+    position: absolute;
+    inset-inline-end: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+}
